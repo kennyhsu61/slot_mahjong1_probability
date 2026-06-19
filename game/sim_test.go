@@ -2,7 +2,6 @@ package game
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"testing"
 )
@@ -33,7 +32,7 @@ func TestFish_GetResult(t *testing.T) {
 	round := 10000 * 10000
 
 	gameInput := &Input{
-		RTPIndex:        1,     //RTP設定->[0]:95 [1]:97.5 [2]:99
+		RTPIndex:        0,     //RTP設定->[0]:95 [1]:97.5 [2]:99
 		RoundMaxWinX:    0,     //風控：最大贏分倍率 <設定0 = 關閉風控>
 		AgentMaxPayout:  0,     //風控：最大贏分 <設定0 = 關閉風控>
 		BetAmount:       10000, //玩家押注單位
@@ -43,102 +42,103 @@ func TestFish_GetResult(t *testing.T) {
 	fmt.Println("RTPIndex:", gameInput.RTPIndex)
 	for i := 1; i <= round; i++ {
 
-		result, err = slot.GetResult(gameInput)
-		if err != nil {
-			fmt.Println(err)
-			break
-		}
-		if IsCalcVI {
-			sampleRTP := float64(result.TotalWin) / float64(result.TotalBet)
-			delta = sampleRTP - meanRTP
-			meanRTP += delta / float64(i+1)
-			sumSigma += delta * (sampleRTP - meanRTP)
-		}
+		//result, err = slot.GetResult(gameInput)
+		result, err = slot.GetResultDebug(gameInput, []int{5, 0, 34, 6, 0})
+		//if err != nil {
+		fmt.Println(err)
+		break
+	}
+	if IsCalcVI {
+		sampleRTP := float64(result.TotalWin) / float64(result.TotalBet)
+		delta = sampleRTP - meanRTP
+		meanRTP += delta / float64(i+1)
+		sumSigma += delta * (sampleRTP - meanRTP)
+	}
 
-		//統計
-		if result.TotalWin > result.TotalBet {
-			wintimes++
-		}
-		totalspin++
-		totalbet += result.TotalBet
-		totalwin += result.TotalWin
-		if result.TotalWin > 0 {
-			totalhitcount++
-		}
+	//統計
+	if result.TotalWin > result.TotalBet {
+		wintimes++
+	}
+	totalspin++
+	totalbet += result.TotalBet
+	totalwin += result.TotalWin
+	if result.TotalWin > 0 {
+		totalhitcount++
+	}
 
-		ngComboCount := 0
-		for j := 0; j < len(result.WinResult); j++ {
-			if GetSpinStateType(result.WinResult[j].SpinState) == ESST_NG {
-				ngComboCount += 1
+	ngComboCount := 0
+	for j := 0; j < len(result.WinResult); j++ {
+		if GetSpinStateType(result.WinResult[j].SpinState) == ESST_NG {
+			ngComboCount += 1
+			if result.WinResult[j].CascadingRound == 1 {
+				ngspin++
+			}
+			if result.WinResult[j].WinType != EWT_NULL {
 				if result.WinResult[j].CascadingRound == 1 {
-					ngspin++
+					nghitcount++
 				}
-				if result.WinResult[j].WinType != EWT_NULL {
-					if result.WinResult[j].CascadingRound == 1 {
-						nghitcount++
-					}
-					if result.WinResult[j].TotalScore >= 0 {
-						ngwin += result.WinResult[j].TotalScore
-					}
+				if result.WinResult[j].TotalScore >= 0 {
+					ngwin += result.WinResult[j].TotalScore
 				}
-				if result.WinResult[j].WinType&EWT_FREEGAME != 0 {
-					fgtimes++
-					if result.WinResult[j].TotalScore >= 0 {
-						for k := 0; k < len(result.WinResult[j].WinLine); k++ {
-							if result.WinResult[j].WinLine[k].SymbolType == EST_FG {
-								ngwin -= result.WinResult[j].WinLine[k].Score
-								fgwin += result.WinResult[j].WinLine[k].Score
-							}
+			}
+			if result.WinResult[j].WinType&EWT_FREEGAME != 0 {
+				fgtimes++
+				if result.WinResult[j].TotalScore >= 0 {
+					for k := 0; k < len(result.WinResult[j].WinLine); k++ {
+						if result.WinResult[j].WinLine[k].SymbolType == EST_FG {
+							ngwin -= result.WinResult[j].WinLine[k].Score
+							fgwin += result.WinResult[j].WinLine[k].Score
 						}
 					}
 				}
-			} else if GetSpinStateType(result.WinResult[j].SpinState) == ESST_FG {
+			}
+		} else if GetSpinStateType(result.WinResult[j].SpinState) == ESST_FG {
+			if result.WinResult[j].CascadingRound == 1 {
+				fgspin++
+			}
+			if result.WinResult[j].WinType != EWT_NULL {
 				if result.WinResult[j].CascadingRound == 1 {
-					fgspin++
+					fghitcount++
 				}
-				if result.WinResult[j].WinType != EWT_NULL {
-					if result.WinResult[j].CascadingRound == 1 {
-						fghitcount++
-					}
-					if result.WinResult[j].TotalScore >= 0 {
-						fgwin += result.WinResult[j].TotalScore
-					}
-				}
-				if result.WinResult[j].WinType&EWT_FREEGAME != 0 {
-					fgretriggertimes++
+				if result.WinResult[j].TotalScore >= 0 {
+					fgwin += result.WinResult[j].TotalScore
 				}
 			}
-		}
-
-		if i%(round/10) == 0 {
-			fmt.Println("==== ", i/(round/10)*10, "% ====")
-			fmt.Println("TotalRTP:", cutFloat((float64(totalwin)/float64(totalbet))*100), "%")
-			fmt.Println("NGRTP:", cutFloat((float64(ngwin)/float64(totalbet))*100), "%")
-			fmt.Println("FGRTP:", cutFloat((float64(fgwin)/float64(totalbet))*100), "%")
-			fmt.Println("TotalHitRate:", cutFloat((float64(totalhitcount)/float64(totalspin))*100), "%")
-			fmt.Println("NGHitRate:", cutFloat((float64(nghitcount)/float64(ngspin))*100), "%")
-			fmt.Println("FGHitRate:", cutFloat((float64(fghitcount)/float64(fgspin))*100), "%")
-			fmt.Println("FGTimesRate:", cutFloat((float64(fgtimes)/float64(totalspin))*100), "%")
-			fmt.Println("FGReTimesRate:", cutFloat((float64(fgretriggertimes)/float64(fgspin))*100), "%")
-			fmt.Println("WinRTP:", cutFloat((float64(wintotalwin)/float64(totalbet))*100), "%")
-			fmt.Println("WinRate:", cutFloat((float64(wintimes)/float64(totalspin))*100), "%")
+			if result.WinResult[j].WinType&EWT_FREEGAME != 0 {
+				fgretriggertimes++
+			}
 		}
 	}
 
-	if IsCalcVI {
-		var VI float64
-		// 樣本方差
-		variance := sumSigma / float64(round-1)
-		// VI 計算
-		VI = math.Sqrt(variance)
-		fmt.Println("倍數觸發次數:", multipleCount)
-		fmt.Println(".")
-		printSeparatorShort()
-		fmt.Println("VI:", VI)
-		printSeparatorShort()
-		fmt.Println(".")
-		fmt.Println(".")
+	if i%(round/10) == 0 {
+		fmt.Println("==== ", i/(round/10)*10, "% ====")
+		fmt.Println("TotalRTP:", cutFloat((float64(totalwin)/float64(totalbet))*100), "%")
+		fmt.Println("NGRTP:", cutFloat((float64(ngwin)/float64(totalbet))*100), "%")
+		fmt.Println("FGRTP:", cutFloat((float64(fgwin)/float64(totalbet))*100), "%")
+		fmt.Println("TotalHitRate:", cutFloat((float64(totalhitcount)/float64(totalspin))*100), "%")
+		fmt.Println("NGHitRate:", cutFloat((float64(nghitcount)/float64(ngspin))*100), "%")
+		fmt.Println("FGHitRate:", cutFloat((float64(fghitcount)/float64(fgspin))*100), "%")
+		fmt.Println("FGTimesRate:", cutFloat((float64(fgtimes)/float64(totalspin))*100), "%")
+		fmt.Println("FGReTimesRate:", cutFloat((float64(fgretriggertimes)/float64(fgspin))*100), "%")
+		fmt.Println("WinRTP:", cutFloat((float64(wintotalwin)/float64(totalbet))*100), "%")
+		fmt.Println("WinRate:", cutFloat((float64(wintimes)/float64(totalspin))*100), "%")
 	}
+}
+
+if IsCalcVI {
+var VI float64
+// 樣本方差
+variance := sumSigma / float64(round-1)
+// VI 計算
+VI = math.Sqrt(variance)
+fmt.Println("倍數觸發次數:", multipleCount)
+fmt.Println(".")
+printSeparatorShort()
+fmt.Println("VI:", VI)
+printSeparatorShort()
+fmt.Println(".")
+fmt.Println(".")
+}
 }
 
 func cutFloat(value float64) float64 {
